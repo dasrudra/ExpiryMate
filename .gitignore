@@ -1,0 +1,8 @@
+﻿node_modules
+dist
+.env
+.env.local
+.DS_Store
+.pnpm-store
+web/node_modules
+web/dist

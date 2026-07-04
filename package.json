@@ -1,0 +1,14 @@
+﻿{
+  "name": "expirymate",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ExpiryMate - a local-first document and warranty expiry tracker for FreeAppStore.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "preview": "pnpm --filter web preview",
+    "typecheck": "pnpm --filter web typecheck"
+  },
+  "packageManager": "pnpm@11.0.9"
+}
