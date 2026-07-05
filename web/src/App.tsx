@@ -1,26 +1,19 @@
+import { useEffect, useMemo, useState } from "react";
+
 import "./App.css";
-
-type ExpiryCategory =
-  | "Passport"
-  | "Visa"
-  | "Licence"
-  | "Insurance"
-  | "Warranty"
-  | "Certificate"
-  | "Subscription"
-  | "Other";
-
-type ExpiryStatus = "Expired" | "Urgent" | "Upcoming" | "Safe";
-
-interface ExpiryItem {
-  id: string;
-  title: string;
-  category: ExpiryCategory;
-  expiryDate: string;
-  notes: string;
-}
-
-const millisecondsPerDay = 24 * 60 * 60 * 1000;
+import {
+  clearExpiryItems,
+  createExpiryItem,
+  loadExpiryItems,
+  saveExpiryItems,
+} from "./services/expiryStorage";
+import type { ExpiryItem, ExpiryItemInput, ExpiryStatus } from "./types";
+import {
+  buildExpirySummary,
+  enrichExpiryItem,
+  formatDaysLabel,
+  sortExpiryItems,
+} from "./utils/expiryStatus";
 
 const createIsoDate = (daysFromToday: number): string => {
   const date = new Date();
@@ -30,62 +23,32 @@ const createIsoDate = (daysFromToday: number): string => {
   return date.toISOString().slice(0, 10);
 };
 
-const demoItems: ExpiryItem[] = [
+const sampleExpiryInputs: ExpiryItemInput[] = [
   {
-    id: "passport-renewal",
     title: "Passport Renewal",
     category: "Passport",
     expiryDate: createIsoDate(9),
     notes: "Prepare photos, application form, and previous passport.",
   },
   {
-    id: "laptop-warranty",
     title: "Laptop Warranty",
     category: "Warranty",
     expiryDate: createIsoDate(28),
     notes: "Check serial number and purchase invoice before warranty ends.",
   },
   {
-    id: "domain-renewal",
     title: "Portfolio Domain",
     category: "Subscription",
     expiryDate: createIsoDate(76),
     notes: "Renew before grace period starts.",
   },
   {
-    id: "insurance-policy",
     title: "Health Insurance Policy",
     category: "Insurance",
     expiryDate: createIsoDate(-5),
     notes: "Expired recently. Review renewal options.",
   },
 ];
-
-const getDaysUntilExpiry = (expiryDate: string): number => {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  const target = new Date(expiryDate);
-  target.setHours(0, 0, 0, 0);
-
-  return Math.ceil((target.getTime() - today.getTime()) / millisecondsPerDay);
-};
-
-const getExpiryStatus = (daysUntilExpiry: number): ExpiryStatus => {
-  if (daysUntilExpiry < 0) {
-    return "Expired";
-  }
-
-  if (daysUntilExpiry <= 14) {
-    return "Urgent";
-  }
-
-  if (daysUntilExpiry <= 45) {
-    return "Upcoming";
-  }
-
-  return "Safe";
-};
 
 const statusLabels: Record<ExpiryStatus, string> = {
   Expired: "Expired",
@@ -94,42 +57,36 @@ const statusLabels: Record<ExpiryStatus, string> = {
   Safe: "Safe",
 };
 
-const formatDaysLabel = (daysUntilExpiry: number): string => {
-  if (daysUntilExpiry < 0) {
-    return `${Math.abs(daysUntilExpiry)} day${Math.abs(daysUntilExpiry) === 1 ? "" : "s"} overdue`;
-  }
-
-  if (daysUntilExpiry === 0) {
-    return "Expires today";
-  }
-
-  return `${daysUntilExpiry} day${daysUntilExpiry === 1 ? "" : "s"} left`;
-};
-
 function App() {
-  const enrichedItems = demoItems.map((item) => {
-    const daysUntilExpiry = getDaysUntilExpiry(item.expiryDate);
-    const status = getExpiryStatus(daysUntilExpiry);
+  const [items, setItems] = useState<ExpiryItem[]>([]);
+  const [hasLoadedStorage, setHasLoadedStorage] = useState(false);
 
-    return {
-      ...item,
-      daysUntilExpiry,
-      status,
-    };
-  });
+  useEffect(() => {
+    setItems(loadExpiryItems());
+    setHasLoadedStorage(true);
+  }, []);
 
-  const expiredCount = enrichedItems.filter(
-    (item) => item.status === "Expired",
-  ).length;
-  const urgentCount = enrichedItems.filter(
-    (item) => item.status === "Urgent",
-  ).length;
-  const upcomingCount = enrichedItems.filter(
-    (item) => item.status === "Upcoming",
-  ).length;
-  const safeCount = enrichedItems.filter(
-    (item) => item.status === "Safe",
-  ).length;
+  const enrichedItems = useMemo(() => {
+    return sortExpiryItems(items.map((item) => enrichExpiryItem(item)));
+  }, [items]);
+
+  const summary = useMemo(() => {
+    return buildExpirySummary(enrichedItems);
+  }, [enrichedItems]);
+
+  const handleLoadSampleData = (): void => {
+    const sampleItems = sampleExpiryInputs.map((item) =>
+      createExpiryItem(item),
+    );
+
+    saveExpiryItems(sampleItems);
+    setItems(sampleItems);
+  };
+
+  const handleClearLocalData = (): void => {
+    clearExpiryItems();
+    setItems([]);
+  };
 
   return (
     <div className="app-shell">
@@ -162,7 +119,7 @@ function App() {
         <div className="privacy-note" id="privacy">
           <strong>Local-first</strong>
           <span>
-            No login, no backend, no tracking. Data will stay in this browser.
+            No login, no backend, no tracking. Data stays in this browser.
           </span>
         </div>
       </aside>
@@ -188,27 +145,49 @@ function App() {
             </p>
           </div>
 
-          <button className="primary-action" type="button" disabled>
-            + Add item soon
-          </button>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.75rem" }}>
+            <button
+              className="primary-action"
+              style={{ cursor: "pointer", opacity: 1 }}
+              type="button"
+              onClick={handleLoadSampleData}
+            >
+              {items.length === 0 ? "Load sample data" : "Reset sample data"}
+            </button>
+
+            <button
+              className="primary-action"
+              style={{
+                background: "var(--glass)",
+                color: "var(--ink)",
+                cursor: items.length === 0 ? "not-allowed" : "pointer",
+                opacity: items.length === 0 ? 0.55 : 1,
+              }}
+              type="button"
+              disabled={items.length === 0}
+              onClick={handleClearLocalData}
+            >
+              Clear local data
+            </button>
+          </div>
         </section>
 
         <section className="stats-grid" aria-label="Expiry summary">
           <article className="stat-card danger">
             <span>Expired</span>
-            <strong>{expiredCount}</strong>
+            <strong>{summary.expired}</strong>
           </article>
           <article className="stat-card warning">
             <span>Urgent</span>
-            <strong>{urgentCount}</strong>
+            <strong>{summary.urgent}</strong>
           </article>
           <article className="stat-card notice">
             <span>Upcoming</span>
-            <strong>{upcomingCount}</strong>
+            <strong>{summary.upcoming}</strong>
           </article>
           <article className="stat-card success">
             <span>Safe</span>
-            <strong>{safeCount}</strong>
+            <strong>{summary.safe}</strong>
           </article>
         </section>
 
@@ -216,53 +195,70 @@ function App() {
           <article className="panel panel-large" id="items">
             <div className="panel-header">
               <div>
-                <p className="eyebrow">Preview data</p>
+                <p className="eyebrow">Browser storage</p>
                 <h3>Tracked expiry items</h3>
               </div>
-              <span className="count-pill">{enrichedItems.length} items</span>
+              <span className="count-pill">{summary.total} items</span>
             </div>
 
-            <div className="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Item</th>
-                    <th>Category</th>
-                    <th>Expiry date</th>
-                    <th>Status</th>
-                    <th>Time left</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {enrichedItems.map((item) => (
-                    <tr key={item.id}>
-                      <td>
-                        <strong>{item.title}</strong>
-                        <span>{item.notes}</span>
-                      </td>
-                      <td>{item.category}</td>
-                      <td>{item.expiryDate}</td>
-                      <td>
-                        <span
-                          className={`status-badge ${item.status.toLowerCase()}`}
-                        >
-                          {statusLabels[item.status]}
-                        </span>
-                      </td>
-                      <td>{formatDaysLabel(item.daysUntilExpiry)}</td>
+            {!hasLoadedStorage ? (
+              <p className="hero-copy">Loading local browser data...</p>
+            ) : enrichedItems.length === 0 ? (
+              <div>
+                <p className="hero-copy">
+                  No expiry items saved yet. Use the sample data button to test
+                  localStorage persistence before we build the real add-item
+                  form.
+                </p>
+                <ul className="check-list">
+                  <li>Data will be stored only in this browser</li>
+                  <li>Refreshing the page will keep saved items</li>
+                  <li>Clearing local data removes the saved test records</li>
+                </ul>
+              </div>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Item</th>
+                      <th>Category</th>
+                      <th>Expiry date</th>
+                      <th>Status</th>
+                      <th>Time left</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {enrichedItems.map((item) => (
+                      <tr key={item.id}>
+                        <td>
+                          <strong>{item.title}</strong>
+                          <span>{item.notes || "No notes added."}</span>
+                        </td>
+                        <td>{item.category}</td>
+                        <td>{item.expiryDate}</td>
+                        <td>
+                          <span
+                            className={`status-badge ${item.status.toLowerCase()}`}
+                          >
+                            {statusLabels[item.status]}
+                          </span>
+                        </td>
+                        <td>{formatDaysLabel(item.daysUntilExpiry)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </article>
 
           <aside className="panel">
             <p className="eyebrow">MVP scope</p>
             <h3>Phase 1 build plan</h3>
             <ul className="check-list">
+              <li>Connect dashboard to localStorage</li>
               <li>Add expiry item form</li>
-              <li>Save items in localStorage</li>
               <li>Search and category filter</li>
               <li>Status-based dashboard</li>
               <li>JSON/CSV backup export</li>
