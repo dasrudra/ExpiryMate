@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "expirymate",
   "private": true,
   "version": "0.1.0",
@@ -10,5 +10,5 @@
     "preview": "pnpm --filter web preview",
     "typecheck": "pnpm --filter web typecheck"
   },
-  "packageManager": "pnpm@11.0.9"
+  "packageManager": "pnpm@10.30.0"
 }
